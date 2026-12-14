@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kado Patungan</title>
-<meta name="description" content="Hitung patungan kado kantor per rank, simpan riwayat event, dan cetak PDF.">
+<meta name="description" content="Hitung patungan kado kantor per rank, bagikan link ke rekan, simpan riwayat event, dan cetak PDF.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%81%3C/text%3E%3C/svg%3E">
 <style>
 :root{color-scheme:light dark;
@@ -110,16 +110,45 @@ tfoot td{font-weight:700;border-bottom:0}
 footer{margin:24px 0 8px;text-align:center}
 @media print{
   :root{color-scheme:light}
+  .tabs,.progress,.wnav{display:none!important}
   body{background:#fff}.noprint,.hero,.main,.toasts,footer{display:none!important}
   .wrap{padding:0;max-width:none}.layout{display:block;margin:0}.side{position:static;max-height:none;overflow:visible}
   .side .card{border:0;padding:0;box-shadow:none}.sheet{border:0;padding:0}
 }
+
+.tabs{display:flex;gap:4px;margin-top:14px;border-bottom:1px solid var(--border);overflow-x:auto}
+.tab{border:0;background:none;padding:9px 14px;cursor:pointer;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--orange)}
+.progress{display:flex;gap:6px;margin:16px auto 0;max-width:760px}
+.seg{flex:1 1 0;min-width:0;border:0;background:none;padding:0;cursor:default;text-align:left}
+.seg i{display:block;height:6px;border-radius:6px;background:var(--border);transition:background .2s}
+.seg span{display:block;margin-top:5px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg.done i{background:var(--green)}.seg.done{cursor:pointer}
+.seg.now i{background:var(--blue)}.seg.now span{color:var(--fg);font-weight:600}
+.pane{max-width:760px;margin:14px auto 0}
+.wnav{position:sticky;bottom:8px;z-index:5;max-width:760px;margin:14px auto 0;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
+.wnav .mid{flex:1 1 auto;text-align:center;font-size:13px;color:var(--muted);min-width:0}
+.wnav .mid b{color:var(--fg);font-variant-numeric:tabular-nums}
+.share{border:1px dashed var(--border);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--canvas)}
+.linkbox{display:flex;gap:6px;flex-wrap:wrap}.linkbox .input{flex:1 1 220px}
+.guest{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.ghero{border-radius:14px;padding:20px;color:#fff;background:linear-gradient(135deg,#0d419d,#8250df 60%,#bf3989)}
+.ghero .k{font-size:13px;opacity:.9}.ghero h1{font-size:24px;margin:4px 0;overflow-wrap:anywhere}
+.ranks{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.rank{border:2px solid var(--border);border-radius:12px;padding:12px;background:var(--canvas);cursor:pointer;text-align:left;font-weight:600}
+.rank[aria-pressed="true"]{border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset;background:color-mix(in srgb,var(--c) 12%,var(--canvas))}
+.rank[disabled]{opacity:.4;cursor:not-allowed}
+.rank small{display:block;font-weight:400;color:var(--muted)}
+.amount{font-size:38px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.paybox{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--border);border-radius:8px;padding:10px;background:var(--canvas)}
+.gt table{width:100%}.gt th,.gt td{border-bottom:1px solid var(--border)}.gt th{color:var(--muted)}
 </style>
 </head>
 <body>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div class="wrap">
-  <header class="hero">
+<div id="app">
+  <header class="hero noprint">
     <div class="emoji" aria-hidden="true">🎁</div>
     <div class="grow">
       <h1>Kado Patungan</h1>
@@ -131,10 +160,21 @@ footer{margin:24px 0 8px;text-align:center}
       <input id="importfile" type="file" accept="application/json,.json" hidden>
     </div>
   </header>
+  <nav class="tabs noprint" role="tablist" aria-label="Menu">
+    <button class="tab" role="tab" data-tab="wizard" aria-selected="true">Event baru</button>
+    <button class="tab" role="tab" data-tab="hist" aria-selected="false">Riwayat</button>
+    <button class="tab" role="tab" data-tab="data" aria-selected="false">Data tim &amp; katalog</button>
+  </nav>
 
-  <div class="layout">
-    <div class="main noprint">
-      <section class="card" id="c1">
+  <div id="wizard">
+    <div class="progress noprint" id="progress">
+      <button class="seg" type="button" data-step="1"><i></i><span>Event</span></button>
+      <button class="seg" type="button" data-step="2"><i></i><span>Barang</span></button>
+      <button class="seg" type="button" data-step="3"><i></i><span>Peserta</span></button>
+      <button class="seg" type="button" data-step="4"><i></i><span>Porsi</span></button>
+      <button class="seg" type="button" data-step="5"><i></i><span>Ringkasan</span></button>
+    </div>
+    <div class="pane noprint" id="pane1"><section class="card" id="c1">
         <h2><span class="step">1</span>Detail event</h2>
         <div class="form">
           <label class="field">Jenis event
@@ -146,9 +186,8 @@ footer{margin:24px 0 8px;text-align:center}
           <label class="field">Untuk siapa<input id="honoree" class="input" type="text" maxlength="60" placeholder="Nama yang dikado"></label>
           <label class="field">Tanggal event<input id="date" class="input" type="date" min="2020-01-01" max="2100-12-31"></label>
         </div>
-      </section>
-
-      <section class="card" id="c2">
+      </section></div>
+    <div class="pane noprint" id="pane2" hidden><section class="card" id="c2">
         <h2><span class="step">2</span>Pilih barang kado</h2>
         <div class="catalog" id="catalog"></div>
         <div class="row">
@@ -157,15 +196,13 @@ footer{margin:24px 0 8px;text-align:center}
           <button class="btn" id="cadd" type="button">Tambah</button>
         </div>
         <ul id="customlist"></ul>
-      </section>
-
-      <section class="card" id="c3">
+      </section></div>
+    <div class="pane noprint" id="pane3" hidden><section class="card" id="c3">
         <h2><span class="step">3</span>Siapa yang ikut patungan</h2>
         <div class="row"><button class="btn sm" id="allon" type="button">Pilih semua</button><button class="btn sm" id="alloff" type="button">Kosongkan</button></div>
         <div id="people"></div>
-      </section>
-
-      <section class="card" id="c4">
+      </section></div>
+    <div class="pane noprint" id="pane4" hidden><section class="card" id="c4">
         <h2><span class="step">4</span>Porsi patungan per rank</h2>
         <p class="muted">Setiap rank menanggung sekian persen dari total harga, lalu bagian itu dibagi rata ke orang di rank tersebut.</p>
         <div class="form">
@@ -177,24 +214,43 @@ footer{margin:24px 0 8px;text-align:center}
         </div>
         <p class="muted">Total porsi: <b id="pctsum">100%</b></p>
         <div class="tiers" id="calc"></div>
-      </section>
-    </div>
-
-    <div class="side">
-      <section class="card" id="c5">
-        <h2 class="noprint"><span class="step">5</span>Ringkasan (siap jadi PDF)</h2>
+      </section></div>
+    <div class="pane" id="pane5" hidden><section class="card" id="c5">
+        <h2 class="noprint"><span class="step">5</span>Ringkasan &amp; bagikan</h2>
         <div class="row noprint">
           <button class="btn primary" id="save" type="button">Simpan event</button>
           <button class="btn" id="print" type="button">Cetak / simpan PDF</button>
-          <button class="btn" id="reset" type="button">Mulai draft baru</button>
+          <button class="btn" id="reset" type="button">Mulai event baru</button>
         </div>
-        <p class="muted noprint">Tombol “Cetak / simpan PDF” membuka dialog cetak. Pilih “Simpan sebagai PDF” sebagai printer. Yang tercetak hanya lembar di bawah ini.</p>
+        <p class="muted noprint">“Cetak / simpan PDF” membuka dialog cetak. Pilih “Simpan sebagai PDF” sebagai printer. Yang tercetak hanya lembar ringkasan.</p>
+        <div class="share noprint">
+          <h3>Link untuk rekan kerja</h3>
+          <p class="muted">Rekan membuka link, memilih rank, lalu langsung melihat bagiannya dan bisa konfirmasi ikut lewat WhatsApp. Isi link ini bisa dibaca siapa pun yang memegangnya, jadi jangan masukkan nomor rekening kalau grupnya terlalu terbuka.</p>
+          <div class="form">
+            <label class="field">Judul yang tampil di link<input id="sh-title" class="input" type="text" maxlength="100" placeholder="Contoh: Kado untuk Bu Sari"></label>
+            <label class="field">Batas bayar (opsional)<input id="sh-due" class="input" type="date" min="2020-01-01" max="2100-12-31"></label>
+            <label class="field">No. WhatsApp panitia (opsional)<input id="sh-wa" class="input" type="tel" inputmode="numeric" maxlength="20" placeholder="62812xxxxxxx"></label>
+            <label class="field">Link Google Form (opsional)<input id="sh-form" class="input" type="url" maxlength="300" placeholder="https://forms.gle/…"></label>
+          </div>
+          <label class="field">Info pembayaran (opsional)<textarea id="sh-pay" class="input" rows="3" maxlength="300" placeholder="Contoh: Transfer ke BCA 123456 a.n. Ani, kirim bukti ke grup"></textarea></label>
+          <div class="row"><button class="btn primary" id="sh-make" type="button">Buat link</button></div>
+          <div class="linkbox" id="sh-out" hidden>
+            <input id="sh-link" class="input" type="text" readonly aria-label="Link untuk dibagikan">
+            <button class="btn" id="sh-copy" type="button">Salin</button>
+            <button class="btn" id="sh-send" type="button">Kirim lewat WhatsApp</button>
+          </div>
+          <p class="muted" id="sh-warn" hidden>Halaman ini dibuka dari file di komputer, jadi link-nya baru bisa dipakai orang lain setelah halaman diunggah ke GitHub Pages.</p>
+        </div>
         <div id="sheet"></div>
-      </section>
+      </section></div>
+    <div class="wnav noprint" id="wnav">
+      <button class="btn" id="back" type="button">Kembali</button>
+      <div class="mid" id="bar">—</div>
+      <button class="btn primary" id="next" type="button">Lanjut</button>
     </div>
   </div>
 
-  <section class="card noprint" id="c6" style="margin-top:16px">
+  <div id="panel-hist" class="noprint" hidden style="margin-top:14px"><section class="card noprint" id="c6" style="margin-top:16px">
     <h2><span class="step">6</span>Riwayat event</h2>
     <p class="muted">“Pakai ulang” membawa barang, jenis event, porsi, dan pembulatan ke draft baru. Peserta di-reset ke semua orang.</p>
     <h3>Aktivitas patungan, 26 minggu terakhir</h3>
@@ -202,9 +258,8 @@ footer{margin:24px 0 8px;text-align:center}
     <h3>Patungan terkumpul per event</h3>
     <div class="trend" id="trend"></div>
     <div class="hist" id="hist"></div>
-  </section>
-
-  <section class="card noprint" id="c7" style="margin-top:16px">
+  </section></div>
+  <div id="panel-data" class="noprint" hidden style="margin-top:14px"><section class="card noprint" id="c7" style="margin-top:16px">
     <h2><span class="step">7</span>Kelola data tim &amp; katalog</h2>
     <div class="two">
       <div>
@@ -233,9 +288,11 @@ footer{margin:24px 0 8px;text-align:center}
       </div>
     </div>
   </section>
-  <footer class="muted noprint">Data tersimpan di browser ini saja. Pakai “Ekspor cadangan” untuk memindahkan atau menyimpan salinannya.</footer>
+    <p class="muted" style="text-align:center;margin-top:12px">Data tersimpan di browser ini saja. Pakai “Ekspor cadangan” untuk memindahkan atau menyimpan salinannya.</p>
+  </div>
 </div>
-
+<div id="guest" class="guest" hidden></div>
+</div>
 <script>
 (function () {
   'use strict';
@@ -381,13 +438,14 @@ footer{margin:24px 0 8px;text-align:center}
   }
   function rCalc() {
     var box = $('calc'), v = draftView();
-    if (v.total <= 0) { box.replaceChildren(el('p', 'muted', ['Pilih barang dulu di langkah 2, nanti pembagian per rank muncul di sini.'])); return; }
+    if (v.total <= 0) { box.replaceChildren(el('p', 'muted', ['Pilih barang dulu di langkah 2, nanti pembagian per rank muncul di sini.'])); rBar(); return; }
     box.replaceChildren.apply(box, v.calc.groups.map(function (g) {
       var c = el('div', 'tier', [el('div', 'tier-head', [g.label]),
         el('div', 'muted', [g.n ? g.n + ' orang · bagian rank ' + rp(g.pool) : 'Tidak ada peserta di rank ini']),
         el('div', 'per', [g.n ? rp(g.per) : '—']), el('div', 'muted', [g.n ? 'per orang' : 'porsinya dibagi ke rank lain'])]);
       c.style.setProperty('--c', g.color); return c;
     }));
+    rBar();
   }
   function sheetNode(v) {
     var k = KINDS[v.kind] || KINDS.lainnya;
@@ -544,7 +602,7 @@ footer{margin:24px 0 8px;text-align:center}
     st.kind = 'resign'; st.honoree = ''; st.date = ''; st.pcts = Object.assign({}, DEF); st.roundTo = 1000; st.qty = {}; st.custom = []; st.excluded = {};
     setFields(); touch();
   }
-  $('reset').addEventListener('click', function () { resetDraft(); $('c1').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('reset').addEventListener('click', function () { resetDraft(); showStep(1); });
   $('print').addEventListener('click', function () { window.print(); });
   $('save').addEventListener('click', function () {
     var v = draftView();
@@ -563,7 +621,7 @@ footer{margin:24px 0 8px;text-align:center}
     var b = ev.target.closest('button[data-act]'); if (!b) return;
     var id = b.dataset.id, e = findEvent(id);
     if (!e) return;
-    if (b.dataset.act === 'view') { st.viewing = id; st.confirm = null; rSheet(); rHistory(); $('c5').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    if (b.dataset.act === 'view') { st.viewing = id; st.confirm = null; rSheet(); rHistory(); goTab('wizard'); showStep(5); }
     else if (b.dataset.act === 'reuse') {
       st.qty = {}; st.custom = [];
       (e.items || []).forEach(function (it) {
@@ -573,7 +631,7 @@ footer{margin:24px 0 8px;text-align:center}
       });
       st.kind = KINDS[e.kind] ? e.kind : 'lainnya'; st.pcts = Object.assign({}, DEF, e.pcts || {}); st.roundTo = Number(e.roundTo) || 0;
       st.honoree = ''; st.date = ''; st.excluded = {}; setFields(); touch();
-      $('c1').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      goTab('wizard'); showStep(1);
     } else if (b.dataset.act === 'del') {
       if (st.confirm !== id) { st.confirm = id; rHistory(); return; }
       st.confirm = null; if (st.viewing === id) st.viewing = null;
@@ -650,7 +708,154 @@ footer{margin:24px 0 8px;text-align:center}
     r.readAsText(f);
   });
 
-  persist(); renderAll();
+
+  /* ---------- wizard ---------- */
+  var step = 1, maxStep = 1;
+  function rBar() {
+    var b = $('bar'); if (!b) return;
+    var v = draftView();
+    b.replaceChildren('Total ', el('b', null, [rp(v.total)]), ' · ', el('b', null, [v.people.length]), ' peserta');
+  }
+  function validateStep(n) {
+    var v = draftView();
+    if (n === 1 && !v.honoree.trim()) { toast('Isi dulu nama yang dikado.', 'bad'); $('honoree').focus(); return false; }
+    if (n === 2 && !v.items.length) { toast('Pilih minimal satu barang.', 'bad'); return false; }
+    if (n === 3 && !v.people.length) { toast('Pilih minimal satu peserta. Tambahkan anggota di tab “Data tim & katalog” kalau masih kosong.', 'bad'); return false; }
+    if (n === 4 && Math.abs(TK.reduce(function (a, k) { return a + (Number(v.pcts[k]) || 0); }, 0) - 100) > 0.001) { toast('Total porsi harus tepat 100%.', 'bad'); return false; }
+    return true;
+  }
+  function showStep(n) {
+    step = Math.max(1, Math.min(5, n)); maxStep = Math.max(maxStep, step);
+    for (var i = 1; i <= 5; i++) $('pane' + i).hidden = i !== step;
+    [].forEach.call(document.querySelectorAll('.seg'), function (s) {
+      var k = Number(s.dataset.step); s.className = 'seg' + (k < step ? ' done' : k === step ? ' now' : '');
+      if (k === step) s.setAttribute('aria-current', 'step'); else s.removeAttribute('aria-current');
+      s.disabled = k > maxStep && k !== step + 1 ? true : false;
+    });
+    $('back').disabled = step === 1; $('next').hidden = step === 5;
+    $('next').textContent = step === 4 ? 'Lihat ringkasan' : 'Lanjut';
+    if (step === 5) { rSheet(); if (!$('sh-title').value) $('sh-title').value = defaultTitle(currentView()); }
+    rBar(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  $('next').addEventListener('click', function () { if (validateStep(step)) showStep(step + 1); });
+  $('back').addEventListener('click', function () { showStep(step - 1); });
+  $('progress').addEventListener('click', function (ev) {
+    var s = ev.target.closest('.seg'); if (!s) return;
+    var k = Number(s.dataset.step);
+    if (k < step) showStep(k);
+    else if (k === step + 1 && validateStep(step)) showStep(k);
+  });
+  function goTab(name) {
+    $('wizard').hidden = name !== 'wizard'; $('panel-hist').hidden = name !== 'hist'; $('panel-data').hidden = name !== 'data';
+    [].forEach.call(document.querySelectorAll('.tab'), function (t) { t.setAttribute('aria-selected', String(t.dataset.tab === name)); });
+    if (name === 'hist') rHistory(); if (name === 'data') rManage();
+  }
+  [].forEach.call(document.querySelectorAll('.tab'), function (t) { t.addEventListener('click', function () { goTab(t.dataset.tab); }); });
+
+  /* ---------- share link ---------- */
+  function defaultTitle(v) { var k = KINDS[v.kind] || KINDS.lainnya; return v.honoree ? k[1] + ': ' + v.honoree : 'Patungan kado'; }
+  function b64e(o) {
+    var bytes = new TextEncoder().encode(JSON.stringify(o)), bin = '';
+    bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function b64d(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+    var bin = atob(s), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  function digits(s) { return String(s || '').replace(/\D/g, '').slice(0, 16); }
+  function httpsUrl(s) { s = String(s || '').trim().slice(0, 300); return /^https:\/\/[^\s]+$/i.test(s) ? s : ''; }
+  function makeLink() {
+    var v = currentView();
+    if (!v.items.length || v.total <= 0) { toast('Pilih barang dulu supaya link-nya punya isi.', 'bad'); return; }
+    var o = { v: 1, k: v.kind, t: ($('sh-title').value.trim() || defaultTitle(v)).slice(0, 100), d: v.date || '',
+      i: v.items.map(function (i) { return [i.name, i.price, i.qty]; }),
+      p: TK.map(function (k) { return Number(v.pcts[k]) || 0; }), r: v.roundTo,
+      n: v.calc.groups.map(function (g) { return g.n; }),
+      pay: $('sh-pay').value.trim().slice(0, 300), wa: digits($('sh-wa').value), f: httpsUrl($('sh-form').value), due: $('sh-due').value || '' };
+    var base = location.href.split('#')[0];
+    $('sh-link').value = base + '#e=' + b64e(o); $('sh-out').hidden = false;
+    $('sh-warn').hidden = location.protocol !== 'file:';
+  }
+  $('sh-make').addEventListener('click', makeLink);
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    return new Promise(function (res, rej) {
+      var ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select();
+      try { document.execCommand('copy') ? res() : rej(); } catch (e) { rej(e); } ta.remove();
+    });
+  }
+  $('sh-copy').addEventListener('click', function () { copyText($('sh-link').value).then(function () { toast('Link disalin ✓'); }, function () { $('sh-link').select(); toast('Salin manual: link sudah terpilih.', 'bad'); }); });
+  $('sh-send').addEventListener('click', function () {
+    var t = ($('sh-title').value.trim() || 'Patungan kado') + '\nCek bagianmu dan konfirmasi di sini:\n' + $('sh-link').value;
+    window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener');
+  });
+
+  /* ---------- guest view ---------- */
+  function clean(o) {
+    if (!o || o.v !== 1) return null;
+    var nums = function (a, len, lo, hi) { if (!Array.isArray(a) || a.length !== len) return null; var r = a.map(function (x) { x = Number(x); return isFinite(x) ? Math.max(lo, Math.min(hi, x)) : NaN; }); return r.some(isNaN) ? null : r; };
+    var p = nums(o.p, 3, 0, 100), n = nums(o.n, 3, 0, 1000);
+    if (!p || !n || !Array.isArray(o.i)) return null;
+    return { kind: KINDS[o.k] ? o.k : 'lainnya', title: String(o.t || '').slice(0, 100), date: /^\d{4}-\d{2}-\d{2}$/.test(o.d) ? o.d : '',
+      items: o.i.slice(0, 40).map(function (a) { return { name: String((a || [])[0] || '').slice(0, 80), price: Math.max(0, Number((a || [])[1]) || 0), qty: Math.max(1, Math.min(99, Number((a || [])[2]) || 1)) }; }),
+      pcts: { senior: p[0], jaso: p[1], jana: p[2] }, roundTo: [0, 500, 1000].indexOf(Number(o.r)) >= 0 ? Number(o.r) : 1000, n: n,
+      pay: String(o.pay || '').slice(0, 300), wa: digits(o.wa), f: httpsUrl(o.f), due: /^\d{4}-\d{2}-\d{2}$/.test(o.due) ? o.due : '' };
+  }
+  function renderGuest() {
+    var data = null;
+    try { data = clean(b64d(location.hash.slice(3))); } catch (e) { data = null; }
+    $('app').hidden = true; var g = $('guest'); g.hidden = false;
+    document.title = 'Patungan kado';
+    if (!data) { g.replaceChildren(el('div', 'card', [el('h2', null, ['Link tidak valid']), el('p', 'muted', ['Link ini rusak atau terpotong. Minta panitia mengirim ulang link-nya.'])])); return; }
+    document.title = data.title || 'Patungan kado';
+    var k = KINDS[data.kind], total = data.items.reduce(function (a, i) { return a + i.price * i.qty; }, 0);
+    var people = []; data.n.forEach(function (c, i) { for (var j = 0; j < c; j++) people.push({ name: '', tier: TK[i] }); });
+    var calc = compute(total, data.pcts, data.roundTo, people);
+    var pick = -1, nameIn = el('input', 'input'); nameIn.type = 'text'; nameIn.maxLength = 60; nameIn.placeholder = 'Nama kamu';
+    var amount = el('div', 'amount', ['—']), hint = el('p', 'muted', ['Pilih rank kamu untuk melihat bagianmu.']);
+    var confirm = btn('Konfirmasi ikut', 'btn primary', {}, true);
+    var rankBtns = TIERS.map(function (t, i) {
+      var b = btn('', 'rank', { i: i }, calc.groups[i].n === 0); b.append(t.label, el('small', null, [calc.groups[i].n + ' orang']));
+      b.style.setProperty('--c', t.color); b.setAttribute('aria-pressed', 'false'); return b;
+    });
+    function upd() {
+      rankBtns.forEach(function (b, i) { b.setAttribute('aria-pressed', String(i === pick)); });
+      if (pick < 0) { amount.textContent = '—'; hint.textContent = 'Pilih rank kamu untuk melihat bagianmu.'; }
+      else { amount.textContent = rp(calc.groups[pick].per); hint.textContent = 'Bagian per orang untuk ' + TIERS[pick].label + '.'; }
+      confirm.disabled = pick < 0 || !nameIn.value.trim();
+    }
+    rankBtns.forEach(function (b, i) { b.onclick = function () { pick = i; upd(); }; });
+    nameIn.addEventListener('input', upd);
+    confirm.onclick = function () {
+      var msg = 'Halo, saya ' + nameIn.value.trim() + ' (' + TIERS[pick].label + ') ikut patungan "' + data.title + '". Bagian saya ' + rp(calc.groups[pick].per) + '.';
+      if (data.wa) window.open('https://wa.me/' + data.wa + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+      else copyText(msg).then(function () { toast('Pesan konfirmasi disalin. Tempel di grup chat ya ✓'); }, function () { toast('Salin gagal. Ketik manual: ' + msg, 'bad'); });
+    };
+    var rows = data.items.map(function (i) { return el('tr', null, [el('td', null, [i.name]), el('td', 'num', [i.qty]), el('td', 'num', [rp(i.price * i.qty)])]); });
+    var kids = [
+      el('div', 'ghero', [el('div', 'k', [k[0] + ' Patungan kado · ' + k[1]]), el('h1', null, [data.title || 'Patungan kado']), el('div', 'k', [fmtDate(data.date)])]),
+      el('div', 'card', [el('h3', null, ['Barang yang dibeli']), el('div', 'gt tw', [el('table', null, [
+        el('thead', null, [el('tr', null, [el('th', null, ['Barang']), el('th', 'num', ['Jml']), el('th', 'num', ['Subtotal'])])]),
+        el('tbody', null, rows), el('tfoot', null, [el('tr', null, [el('td', null, ['Total']), el('td'), el('td', 'num', [rp(total)])])])])])]),
+      el('div', 'card', [el('h3', null, ['Bagianmu']), el('div', 'ranks', rankBtns), amount, hint,
+        el('label', 'field', ['Nama', nameIn]), confirm])
+    ];
+    if (data.pay || data.due || data.f) {
+      var info = [el('h3', null, ['Cara bayar'])];
+      if (data.pay) info.push(el('div', 'paybox', [data.pay]));
+      if (data.due) info.push(el('p', null, ['Batas bayar: ' + fmtDate(data.due)]));
+      if (data.f) { var a = el('a', 'btn', ['Isi form konfirmasi']); a.href = data.f; a.target = '_blank'; a.rel = 'noopener noreferrer'; info.push(a); }
+      kids.push(el('div', 'card', info));
+    }
+    kids.push(el('p', 'muted', ['Dibuat dengan Kado Patungan.']));
+    g.replaceChildren.apply(g, kids); upd();
+  }
+  window.addEventListener('hashchange', function () { if (/^#e=/.test(location.hash) || !$('guest').hidden) location.reload(); });
+  if (/^#e=/.test(location.hash)) { renderGuest(); }
+  else { persist(); renderAll(); showStep(1); }
 })();
 </script>
 </body>
